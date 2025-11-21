@@ -271,50 +271,7 @@ final_indices = [i for i in range(len(mas3)) if i not in rows_to_move] + rows_to
 mas3 = mas3[final_indices]
 
 # После создания mas3 и перед сохранением
-left_cols = mas1.shape[1]
-right_start = left_cols + 1
-
-# Создаем массив для хранения наименований, суммы левой и правой колонки
-summary_data = []
-
 unic = np.unique(mas3[:, 0])
-
-summary_data = []
-
-summary_data = []
-
-# сортировка по дате
-# Сортировка строк по группам (колонка 7) по дате (колонка 5)
-df_mas3 = pd.DataFrame(mas3)
-df_mas3.iloc[:, 5] = pd.to_datetime(df_mas3.iloc[:, 5], format='%d.%m.%Y %H:%M:%S', errors='coerce')
-
-# Создаем группы последовательных одинаковых значений
-groups = []
-current_group = []
-prev_name = None
-
-for idx, row in df_mas3.iterrows():
-    current_name = row.iloc[7]
-    if current_name == prev_name:
-        current_group.append(idx)
-    else:
-        if len(current_group) > 1:
-            groups.append(current_group)
-        current_group = [idx]
-        prev_name = current_name
-
-# Добавляем последнюю группу
-if len(current_group) > 1:
-    groups.append(current_group)
-
-# Сортируем каждую группу по дате (колонка 5)
-for group in groups:
-    group_df = df_mas3.loc[group]
-    sorted_group = group_df.sort_values(by=5)
-    df_mas3.loc[group] = sorted_group.values
-
-mas3 = df_mas3.values
-# сортировка по дате
 
 def safe_float_sum(values):
     total = 0
@@ -326,29 +283,31 @@ def safe_float_sum(values):
                 continue
     return total
 
-
-summary_data = []
-
 summary_data = []
 
 for val in unic:
-    # Поиск по индексу 0, суммирование индекса 3
+    if pd.isna(val) or val == '':  # Пропускаем пустые значения
+        continue
+    # Поиск по индексу 0, суммирование индекса 2
     mask = mas3[:, 0] == val
-    sum_left = safe_float_sum(mas3[mask, 2]) if np.any(mask) else 0
+    sum_col2 = safe_float_sum(mas3[mask, 2]) if np.any(mask) else 0
 
-    # Поиск по индексу 7, суммирование индекса 8
-    mask = mas3[:, 7] == val
-    sum_right = safe_float_sum(mas3[mask, 8]) if np.any(mask) else 0
+    # Поиск по индексу 0, суммирование индексов 9 и 7 (по вашему запросу: "по колонке 2 и наименованию по колонки 0 было больше или равно с суммой из колонки 9 по сумме, из колонке 7")
+    mask = mas3[:, 0] == val
+    sum_col7 = safe_float_sum(mas3[mask, 7]) if np.any(mask) else 0
+    sum_col9 = safe_float_sum(mas3[mask, 9]) if np.any(mask) else 0
+    sum_col7_9 = sum_col7 + sum_col9
 
-    summary_data.append([val, sum_left, sum_right])
+    # Проверяем условие: сумма колонки 2 >= суммы колонок 7 и 9
+    condition_met = sum_col2 >= sum_col7_9
+    
+    summary_data.append([val, sum_col2, sum_col9, sum_col7, condition_met])  # [наименование, сумма колонки 2, сумма колонки 9, сумма колонки 7, условие выполнено]
 
 print(summary_data)
 # Выводим лог
-print("Наименование | Сумма левой колонки | Сумма правой колонки")
+print("Наименование | Сумма колонки 2 | Сумма колонки 9 | Сумма колонки 7 | Условие (кол2 >= кол9+кол7)")
 for item in summary_data:
-    print(f"{item[0]} {item[1]} {item[2]} ")
-
-
+    print(f"{item[0]} | {item[1]} | {item[2]} | {item[3]} | {item[4]}")
 
 # Создаем Excel файл с выделением
 df = pd.DataFrame(mas3)
@@ -361,13 +320,15 @@ with pd.ExcelWriter('3.xlsx', engine='openpyxl') as writer:
     worksheet = writer.sheets['Sheet1']
 
     from openpyxl.styles import PatternFill
-    yellow_fill = PatternFill(start_color='FFFF00', end_color='FFFF00', fill_type='solid')
+    red_fill = PatternFill(start_color='FF0000', end_color='FF0000', fill_type='solid')
 
     # Выделяем строки по индексам из summary_data
     for idx in range(len(mas3)):
         row_name = mas3[idx][0]  # Наименование в первом столбце
+        if pd.isna(row_name) or row_name == '':
+            continue
         for item in summary_data:
-            if item[0] == row_name and item[1] < item[2]:  # Если лево < право
+            if item[0] == row_name and not item[4]:  # Если условие не выполнено (колонка 2 < колонка 9 + колонка 7)
                 for col in range(1, len(mas3[0]) + 1):
-                    worksheet.cell(row=idx + 2, column=col).fill = yellow_fill
+                    worksheet.cell(row=idx + 2, column=col).fill = red_fill  # +2 потому что индексация в openpyxl начинается с 1, и первая строка - заголовки
                 break
